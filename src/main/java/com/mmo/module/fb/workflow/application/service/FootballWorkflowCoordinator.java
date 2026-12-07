@@ -85,14 +85,22 @@ public class FootballWorkflowCoordinator implements FootballWorkflowUseCase {
                 () -> {
                     DataReadinessGateService.ReadinessReport readiness = readinessGateService.evaluate();
                     if (!readiness.ready()) {
-                        String details = readiness.seasons().stream()
+                        List<String> details = new ArrayList<>(readiness.issues());
+                        readiness.seasons().stream()
                                 .filter(season -> !season.issues().isEmpty())
                                 .map(season -> season.league() + " " + season.season() + ": "
                                         + String.join(",", season.issues()))
-                                .reduce((left, right) -> left + "; " + right).orElse("No season readiness data.");
-                        throw new IllegalStateException("Data readiness gate rejected analytics processing: " + details);
+                                .forEach(details::add);
+                        if (details.isEmpty()) {
+                            details.add("No season readiness data.");
+                        }
+                        throw new IllegalStateException("Data readiness gate rejected analytics processing: "
+                                + String.join("; ", details));
                     }
-                    return "Validated " + readiness.seasons().size() + " league-season datasets.";
+                    long warningCount = readiness.seasons().stream()
+                            .mapToLong(season -> season.warnings().size()).sum();
+                    return "Validated " + readiness.seasons().size()
+                            + " league-season datasets; optional-data warnings=" + warningCount + ".";
                 }, steps)) {
             if (stop.getAsBoolean()) checkpointService.releaseRun(workflowRunId, executionToken);
             return report(stageStatus(stop, steps), utcDate, startedAt, steps, null, 0, 0);
