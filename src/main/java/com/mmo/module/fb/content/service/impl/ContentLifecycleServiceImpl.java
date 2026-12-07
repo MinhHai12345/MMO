@@ -1,5 +1,8 @@
 package com.mmo.module.fb.content.service.impl;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mmo.module.fb.content.entity.ContentDraftRecordEntity;
 import com.mmo.module.fb.content.repository.ContentDraftRecordRepository;
 import com.mmo.module.fb.content.entity.ContentDraftVersionEntity;
@@ -27,6 +30,7 @@ import java.util.Set;
 @Service
 @RequiredArgsConstructor
 public class ContentLifecycleServiceImpl implements ContentLifecycleService {
+    private static final ObjectMapper JSON = new ObjectMapper();
     private static final int DEFAULT_LIMIT = 20;
     private static final int MAX_LIMIT = 100;
     private static final int MAX_IDEMPOTENCY_KEY_LENGTH = 128;
@@ -187,13 +191,82 @@ public class ContentLifecycleServiceImpl implements ContentLifecycleService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Editorial status cannot transition from " + currentStatus + " to " + requestedStatus);
         if ("APPROVED".equals(requestedStatus) && "BLOCKED".equals(draft.getGenerationStatus()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Blocked drafts cannot be approved; regenerate after fixing blockers");
+        if ("APPROVED".equals(requestedStatus)) {
+            ensureEvidenceClaimsVerified(draft);
+        }
         draft.setEditorialStatus(requestedStatus); draft.setReviewNotes(command.notes()); draft.setVersionNumber(draft.getVersionNumber() + 1);
         draft = draftRepository.save(draft);
         ContentDraftVersionEntity version = new ContentDraftVersionEntity();
         version.setDraft(draft); version.setVersionNumber(draft.getVersionNumber()); version.setChangeType("EDITORIAL_REVIEW");
         version.setEditorialStatus(draft.getEditorialStatus()); version.setChangedBy(command.changedBy()); version.setChangeNotes(command.notes());
-        version.setSnapshotJson(persistenceService.snapshot(draft)); versionRepository.save(version);
+        version.setSnapshotJson(snapshotWithVerificationHistory(draft)); versionRepository.save(version);
         return draft;
     }
+
+
+    private String snapshotWithVerificationHistory(ContentDraftRecordEntity draft) {
+        try {
+            ObjectNode snapshot = JSON.createObjectNode();
+            snapshot.set("draftSnapshot", JSON.readTree(persistenceService.snapshot(draft)));
+            List<ContentDraftVersionEntity> previousVersions =
+                    versionRepository.findByDraftIdOrderByVersionNumberDesc(draft.getId());
+            if (!previousVersions.isEmpty()) {
+                JsonNode previous = JSON.readTree(previousVersions.get(0).getSnapshotJson());
+                JsonNode verifications = previous.path("claimVerifications");
+                if (verifications.isArray()) {
+                    snapshot.set("claimVerifications", verifications);
+                }
+            }
+            return JSON.writeValueAsString(snapshot);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException exception) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Could not preserve claim source verification history");
+        }
+    }
+
+    private void ensureEvidenceClaimsVerified(ContentDraftRecordEntity draft) {
+        if (draft.getEvidenceJson() == null || draft.getEvidenceJson().isBlank()) {
+            return;
+        }
+        try {
+            JsonNode evidence = JSON.readTree(draft.getEvidenceJson());
+            if (!evidence.isArray()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Draft evidence snapshot is invalid; source verification is required");
+            }
+            List<ContentDraftVersionEntity> versions =
+                    versionRepository.findByDraftIdOrderByVersionNumberDesc(draft.getId());
+            if (versions.isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Evidence claims must be source-verified before approval");
+            }
+            JsonNode snapshot = JSON.readTree(versions.get(0).getSnapshotJson());
+            JsonNode verifications = snapshot.path("claimVerifications");
+            for (JsonNode claimNode : evidence) {
+                String claim = claimNode.asText("").strip();
+                if (claim.isEmpty()) continue;
+                boolean verified = false;
+                if (verifications.isArray()) {
+                    for (JsonNode verification : verifications) {
+                        if (claim.equals(verification.path("claim").asText())
+                                && "VERIFIED".equals(verification.path("verificationStatus").asText())
+                                && verification.path("sources").isArray()
+                                && !verification.path("sources").isEmpty()) {
+                            verified = true;
+                            break;
+                        }
+                    }
+                }
+                if (!verified) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "Every factual evidence claim must be source-verified before approval");
+                }
+            }
+        } catch (com.fasterxml.jackson.core.JsonProcessingException exception) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Draft source verification history is invalid; approval is blocked");
+        }
+    }
+
     private static int normalizeLimit(int limit) { return limit <= 0 ? DEFAULT_LIMIT : Math.min(limit, MAX_LIMIT); }
 }
