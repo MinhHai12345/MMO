@@ -1,5 +1,6 @@
 package com.mmo.module.fb.workflow.application.service;
 
+import com.mmo.module.fb.analytics.service.AnalyticsReadinessGate;
 import com.mmo.module.fb.analytics.service.DataCoverageAuditService;
 import com.mmo.module.fb.domain.match.repository.MatchStatisticsSourceSnapshotRepository;
 import lombok.RequiredArgsConstructor;
@@ -17,7 +18,7 @@ import java.util.Locale;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class DataReadinessGateService {
+public class DataReadinessGateService implements AnalyticsReadinessGate {
     private static final String GOALS_BASELINE = "GOALS_BASELINE";
     private static final String FULL_ANALYTICS = "FULL_ANALYTICS";
 
@@ -37,13 +38,43 @@ public class DataReadinessGateService {
 
     @Transactional(readOnly = true)
     public ReadinessReport evaluate() {
-        return evaluateAt(Instant.now());
+        return evaluate(coverageAuditService.runAudit());
+    }
+
+    /**
+     * Evaluates an already generated coverage report so callers can share one consistent
+     * database snapshot across the audit and workflow readiness decisions.
+     */
+    @Transactional(readOnly = true)
+    public ReadinessReport evaluate(DataCoverageAuditService.DataCoverageAuditReport audit) {
+        if (audit == null) {
+            throw new IllegalArgumentException("Coverage audit report is required.");
+        }
+        return evaluateAt(audit, Instant.now());
+    }
+
+    @Override
+    public AnalyticsReadinessGate.ReadinessDecision evaluateReadiness(
+            DataCoverageAuditService.DataCoverageAuditReport audit) {
+        ReadinessReport report = evaluate(audit);
+        List<String> blockers = new ArrayList<>(report.issues());
+        List<String> warnings = new ArrayList<>();
+        report.seasons().forEach(season -> {
+            String context = season.league() + " " + season.season() + ": ";
+            season.issues().forEach(issue -> blockers.add(context + issue));
+            season.warnings().forEach(issue -> warnings.add(context + issue));
+        });
+        return new AnalyticsReadinessGate.ReadinessDecision(
+                report.profile(), report.ready(), blockers, warnings);
     }
 
     ReadinessReport evaluateAt(Instant now) {
+        return evaluateAt(coverageAuditService.runAudit(), now);
+    }
+
+    ReadinessReport evaluateAt(DataCoverageAuditService.DataCoverageAuditReport audit, Instant now) {
         validateConfiguration();
         boolean requireAdvancedData = FULL_ANALYTICS.equals(normalizedProfile());
-        DataCoverageAuditService.DataCoverageAuditReport audit = coverageAuditService.runAudit();
         List<SeasonReadiness> results = new ArrayList<>();
 
         for (DataCoverageAuditService.SeasonCoverage season : audit.seasons()) {
@@ -122,7 +153,8 @@ public class DataReadinessGateService {
         long warningCount = results.stream().mapToLong(item -> item.warnings().size()).sum();
         log.info("Workflow data readiness evaluated: profile={} seasons={} ready={} warnings={} generatedAt={} issues={}",
                 normalizedProfile(), results.size(), ready, warningCount, now, reportIssues);
-        return new ReadinessReport(ready, now, results, reportIssues);
+        return new ReadinessReport(ready, now, results, reportIssues,
+                normalizedProfile());
     }
 
     private void validateConfiguration() {
@@ -165,14 +197,21 @@ public class DataReadinessGateService {
     }
 
     public record ReadinessReport(boolean ready, Instant evaluatedAt, List<SeasonReadiness> seasons,
-                                  List<String> issues) {
+                                  List<String> issues, String profile) {
+        public ReadinessReport(boolean ready, Instant evaluatedAt, List<SeasonReadiness> seasons,
+                               List<String> issues) {
+            this(ready, evaluatedAt, seasons, issues, GOALS_BASELINE);
+        }
+
         public ReadinessReport(boolean ready, Instant evaluatedAt, List<SeasonReadiness> seasons) {
-            this(ready, evaluatedAt, seasons, List.of());
+            this(ready, evaluatedAt, seasons, List.of(), GOALS_BASELINE);
         }
 
         public ReadinessReport {
             seasons = seasons == null ? List.of() : List.copyOf(seasons);
             issues = issues == null ? List.of() : List.copyOf(issues);
+            profile = profile == null || profile.isBlank()
+                    ? GOALS_BASELINE : profile.trim().toUpperCase(Locale.ROOT);
         }
     }
 
