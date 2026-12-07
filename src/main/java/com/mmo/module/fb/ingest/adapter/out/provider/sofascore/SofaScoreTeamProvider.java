@@ -67,9 +67,11 @@ public class SofaScoreTeamProvider extends AbstractSofaScoreProvider implements 
                         .forEach(team -> teamsByExternalId.putIfAbsent(team.externalId(), team));
             }
 
+            boolean discoveredFromStandings = !teamsByExternalId.isEmpty();
+
             // Knockout competitions and some newly-created seasons have no standings.
             // Build the team catalogue from both sides of season events in that case.
-            if (teamsByExternalId.isEmpty()) {
+            if (!discoveredFromStandings) {
                 fetchTeamsFromSeasonEvents(query.leagueId(), season.id(), page, teamsByExternalId);
             }
 
