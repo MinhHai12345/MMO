@@ -12,14 +12,20 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class DataReadinessGateService {
+    private static final String GOALS_BASELINE = "GOALS_BASELINE";
+    private static final String FULL_ANALYTICS = "FULL_ANALYTICS";
+
     private final DataCoverageAuditService coverageAuditService;
     private final MatchStatisticsSourceSnapshotRepository snapshotRepository;
 
+    @Value("${mmo.workflow.readiness.profile:GOALS_BASELINE}")
+    private String profileName;
     @Value("${mmo.workflow.readiness.minimum-score-coverage:0.95}")
     private double minimumScoreCoverage;
     @Value("${mmo.workflow.readiness.minimum-xg-coverage:0.80}")
@@ -36,10 +42,13 @@ public class DataReadinessGateService {
 
     ReadinessReport evaluateAt(Instant now) {
         validateConfiguration();
+        boolean requireAdvancedData = FULL_ANALYTICS.equals(normalizedProfile());
         DataCoverageAuditService.DataCoverageAuditReport audit = coverageAuditService.runAudit();
         List<SeasonReadiness> results = new ArrayList<>();
+
         for (DataCoverageAuditService.SeasonCoverage season : audit.seasons()) {
-            List<String> issues = new ArrayList<>(season.issues());
+            List<String> blockers = new ArrayList<>();
+            List<String> warnings = new ArrayList<>();
             double scoreCoverage = ratio(season.finishedWithScores(), season.finishedMatches());
             double xgCoverage = ratio(season.finishedWithXg(), season.finishedMatches());
             double teamStatsCoverage = season.persistedResources().stream()
@@ -47,42 +56,80 @@ public class DataReadinessGateService {
                     .mapToDouble(DataCoverageAuditService.PersistedResourceCoverage::matchCoverageRatio)
                     .findFirst().orElse(0.0);
 
-            if (season.matches() == 0) issues.add("NO_FIXTURES");
-            if (scoreCoverage < minimumScoreCoverage) issues.add("INSUFFICIENT_SCORE_COVERAGE");
-            if (xgCoverage < minimumXgCoverage) issues.add("INSUFFICIENT_XG_COVERAGE");
+            if (requireAdvancedData) {
+                addAllDistinct(blockers, season.issues());
+            } else {
+                addAllDistinct(warnings, season.issues());
+            }
+
+            if (season.matches() == 0) {
+                addIssue(requireAdvancedData ? blockers : warnings, "NO_FIXTURES");
+            }
+            if (season.finishedMatches() == 0) {
+                addIssue(requireAdvancedData ? blockers : warnings, "NO_FINISHED_MATCHES");
+            } else if (scoreCoverage < minimumScoreCoverage) {
+                boolean scoreCoverageBlocks = requireAdvancedData || season.current();
+                addIssue(scoreCoverageBlocks ? blockers : warnings,
+                        scoreCoverageBlocks ? "INSUFFICIENT_SCORE_COVERAGE"
+                                : "INSUFFICIENT_HISTORICAL_SCORE_COVERAGE");
+            }
+
+            if (xgCoverage < minimumXgCoverage) {
+                addIssue(requireAdvancedData ? blockers : warnings, "INSUFFICIENT_XG_COVERAGE");
+            }
             if (teamStatsCoverage < minimumTeamStatisticsCoverage) {
-                issues.add("INSUFFICIENT_TEAM_STATISTICS_COVERAGE");
+                addIssue(requireAdvancedData ? blockers : warnings, "INSUFFICIENT_TEAM_STATISTICS_COVERAGE");
             }
 
             Instant latestSnapshot = snapshotRepository.findLatestFetchedAtBySeasonId(season.seasonId());
             boolean fresh = latestSnapshot != null;
+            String snapshotIssue = null;
             if (latestSnapshot == null) {
-                issues.add(season.current()
+                snapshotIssue = season.current()
                         ? "STALE_OR_MISSING_STATISTICS_SNAPSHOT"
-                        : "MISSING_STATISTICS_SNAPSHOT");
+                        : "MISSING_STATISTICS_SNAPSHOT";
                 fresh = false;
             } else if (latestSnapshot.isAfter(now)) {
-                issues.add("FUTURE_STATISTICS_SNAPSHOT");
+                snapshotIssue = "FUTURE_STATISTICS_SNAPSHOT";
                 fresh = false;
             } else if (season.current()
                     && latestSnapshot.isBefore(now.minus(Duration.ofHours(maximumSnapshotAgeHours)))) {
-                issues.add("STALE_OR_MISSING_STATISTICS_SNAPSHOT");
+                snapshotIssue = "STALE_OR_MISSING_STATISTICS_SNAPSHOT";
                 fresh = false;
+            }
+            if (snapshotIssue != null) {
+                addIssue(requireAdvancedData ? blockers : warnings, snapshotIssue);
             }
 
             results.add(new SeasonReadiness(season.seasonId(), season.league(), season.season(),
                     season.matches(), season.finishedMatches(), season.finishedWithScores(),
-                    season.finishedWithXg(), teamStatsCoverage, latestSnapshot, fresh, issues));
+                    season.finishedWithXg(), teamStatsCoverage, latestSnapshot, fresh, blockers, warnings));
         }
-        List<String> reportIssues = results.isEmpty() ? List.of("NO_ACTIVE_SEASONS") : List.of();
+
+        List<String> reportIssues = new ArrayList<>();
+        if (results.isEmpty()) {
+            reportIssues.add("NO_ACTIVE_SEASONS");
+        }
+        audit.findings().stream()
+                .filter(finding -> "CRITICAL".equalsIgnoreCase(finding.severity()))
+                .filter(finding -> requireAdvancedData
+                        || !"FINISHED_MATCHES_WITHOUT_SCORES".equals(finding.code()))
+                .map(finding -> "CRITICAL_DATA_QUALITY:" + finding.code())
+                .forEach(issue -> addIssue(reportIssues, issue));
+
         boolean ready = reportIssues.isEmpty()
                 && results.stream().allMatch(item -> item.issues().isEmpty());
-        log.info("Workflow data readiness evaluated: seasons={} ready={} generatedAt={} issues={}",
-                results.size(), ready, now, reportIssues);
+        long warningCount = results.stream().mapToLong(item -> item.warnings().size()).sum();
+        log.info("Workflow data readiness evaluated: profile={} seasons={} ready={} warnings={} generatedAt={} issues={}",
+                normalizedProfile(), results.size(), ready, warningCount, now, reportIssues);
         return new ReadinessReport(ready, now, results, reportIssues);
     }
 
     private void validateConfiguration() {
+        String profile = normalizedProfile();
+        if (!GOALS_BASELINE.equals(profile) && !FULL_ANALYTICS.equals(profile)) {
+            throw new IllegalStateException("Workflow readiness profile must be GOALS_BASELINE or FULL_ANALYTICS.");
+        }
         validateCoverageThreshold("minimum-score-coverage", minimumScoreCoverage);
         validateCoverageThreshold("minimum-xg-coverage", minimumXgCoverage);
         validateCoverageThreshold("minimum-team-statistics-coverage", minimumTeamStatisticsCoverage);
@@ -91,9 +138,25 @@ public class DataReadinessGateService {
         }
     }
 
+    private String normalizedProfile() {
+        return profileName == null ? "" : profileName.trim().toUpperCase(Locale.ROOT);
+    }
+
     private void validateCoverageThreshold(String name, double value) {
         if (!Double.isFinite(value) || value < 0.0 || value > 1.0) {
             throw new IllegalStateException("Workflow readiness " + name + " must be between 0.0 and 1.0.");
+        }
+    }
+
+    private void addAllDistinct(List<String> target, List<String> values) {
+        if (values != null) {
+            values.forEach(value -> addIssue(target, value));
+        }
+    }
+
+    private void addIssue(List<String> target, String issue) {
+        if (issue != null && !issue.isBlank() && !target.contains(issue)) {
+            target.add(issue);
         }
     }
 
@@ -117,9 +180,20 @@ public class DataReadinessGateService {
                                   long fixtures, long finishedFixtures, long scoredFixtures,
                                   long fixturesWithXg, double teamStatisticsCoverage,
                                   Instant latestStatisticsSnapshotAt, boolean fresh,
-                                  List<String> issues) {
+                                  List<String> issues, List<String> warnings) {
+        public SeasonReadiness(Long seasonId, String league, String season,
+                               long fixtures, long finishedFixtures, long scoredFixtures,
+                               long fixturesWithXg, double teamStatisticsCoverage,
+                               Instant latestStatisticsSnapshotAt, boolean fresh,
+                               List<String> issues) {
+            this(seasonId, league, season, fixtures, finishedFixtures, scoredFixtures,
+                    fixturesWithXg, teamStatisticsCoverage, latestStatisticsSnapshotAt,
+                    fresh, issues, List.of());
+        }
+
         public SeasonReadiness {
             issues = issues == null ? List.of() : List.copyOf(issues);
+            warnings = warnings == null ? List.of() : List.copyOf(warnings);
         }
     }
 }
