@@ -70,9 +70,9 @@ class AnalyticsWorkflowServiceImplTest {
         when(coverageAuditService.runAudit()).thenReturn(coverage);
         when(dataQualityValidationService.validate()).thenReturn(qualityWithMissingScores());
         when(readinessService.getReadiness()).thenReturn(emptyLegacyReadiness());
-        when(readinessGate.evaluate(coverage)).thenReturn(new ReadinessDecision(
-                false, NOW, List.of(), List.of("CRITICAL_DATA_QUALITY:FINISHED_MATCHES_WITHOUT_SCORES"),
-                "FULL_ANALYTICS"));
+        when(readinessGate.evaluateReadiness(coverage)).thenReturn(new ReadinessDecision(
+                "FULL_ANALYTICS", false,
+                List.of("CRITICAL_DATA_QUALITY:FINISHED_MATCHES_WITHOUT_SCORES"), List.of()));
 
         var report = workflowService.run(FROM, TO);
 
@@ -87,7 +87,7 @@ class AnalyticsWorkflowServiceImplTest {
         when(coverageAuditService.runAudit()).thenReturn(coverage);
         when(dataQualityValidationService.validate()).thenReturn(qualityWithMissingScores());
         when(readinessService.getReadiness()).thenReturn(emptyLegacyReadiness());
-        when(readinessGateService.evaluate(coverage)).thenReturn(readyGoalsBaseline());
+        when(readinessGate.evaluateReadiness(coverage)).thenReturn(readyGoalsBaseline());
 
         var report = workflowService.run(FROM, TO);
 
@@ -101,7 +101,7 @@ class AnalyticsWorkflowServiceImplTest {
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
                 () -> workflowService.run(TO, FROM));
         verifyNoInteractions(coverageAuditService, dataQualityValidationService,
-                readinessService, readinessGateService, teamFormBackTestService, walkForwardBackTestService);
+                readinessService, readinessGate, teamFormBackTestService, walkForwardBackTestService);
     }
 
     private DataCoverageAuditService.DataCoverageAuditReport coverageWithHistoricalScoreGaps(
