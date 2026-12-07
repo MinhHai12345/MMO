@@ -26,6 +26,8 @@ public interface ContentPublicationRepository extends JpaRepository<ContentPubli
     List<ContentPublicationEntity> findByStateOrderByCreatedAtSnapshotDesc(
             PublicationStateMachine.State state, Pageable pageable);
 
+    long countByState(PublicationStateMachine.State state);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select publication from ContentPublicationEntity publication where publication.id = :id")
     Optional<ContentPublicationEntity> findByIdForUpdate(@Param("id") Long id);
