@@ -5,9 +5,8 @@ import com.mmo.module.fb.analytics.service.DataCoverageAuditService;
 import com.mmo.module.fb.analytics.service.DataQualityValidationService;
 import com.mmo.module.fb.analytics.service.TeamFormBackTestService;
 import com.mmo.module.fb.analytics.service.WalkForwardBackTestService;
-import com.mmo.module.fb.workflow.application.service.DataReadinessGateService;
-import com.mmo.module.fb.workflow.application.service.DataReadinessGateService.ReadinessReport;
-import com.mmo.module.fb.workflow.application.service.DataReadinessGateService.SeasonReadiness;
+import com.mmo.module.fb.analytics.service.AnalyticsReadinessGate;
+import com.mmo.module.fb.analytics.service.AnalyticsReadinessGate.ReadinessDecision;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -35,7 +34,7 @@ class AnalyticsWorkflowServiceImplTest {
     @Mock
     private AnalyticsDataReadinessService readinessService;
     @Mock
-    private DataReadinessGateService readinessGateService;
+    private AnalyticsReadinessGate readinessGate;
     @Mock
     private TeamFormBackTestService teamFormBackTestService;
     @Mock
@@ -51,7 +50,7 @@ class AnalyticsWorkflowServiceImplTest {
         when(coverageAuditService.runAudit()).thenReturn(coverage);
         when(dataQualityValidationService.validate()).thenReturn(quality);
         when(readinessService.getReadiness()).thenReturn(emptyLegacyReadiness());
-        when(readinessGateService.evaluate(coverage)).thenReturn(readyGoalsBaseline());
+        when(readinessGate.evaluateReadiness(coverage)).thenReturn(readyGoalsBaseline());
         when(teamFormBackTestService.run(FROM, TO)).thenReturn(teamFormReport("OK"));
         when(walkForwardBackTestService.run(FROM, TO)).thenReturn(walkForwardReport("OK"));
 
@@ -71,7 +70,7 @@ class AnalyticsWorkflowServiceImplTest {
         when(coverageAuditService.runAudit()).thenReturn(coverage);
         when(dataQualityValidationService.validate()).thenReturn(qualityWithMissingScores());
         when(readinessService.getReadiness()).thenReturn(emptyLegacyReadiness());
-        when(readinessGateService.evaluate(coverage)).thenReturn(new ReadinessReport(
+        when(readinessGate.evaluate(coverage)).thenReturn(new ReadinessDecision(
                 false, NOW, List.of(), List.of("CRITICAL_DATA_QUALITY:FINISHED_MATCHES_WITHOUT_SCORES"),
                 "FULL_ANALYTICS"));
 
@@ -129,12 +128,9 @@ class AnalyticsWorkflowServiceImplTest {
                         "Finished matches must have both scores.", 4)));
     }
 
-    private ReadinessReport readyGoalsBaseline() {
-        SeasonReadiness season = new SeasonReadiness(
-                1L, "Premier League", "2025/2026",
-                380, 300, 296, 0, 0.0, null, false,
-                List.of(), List.of("INSUFFICIENT_HISTORICAL_SCORE_COVERAGE"));
-        return new ReadinessReport(true, NOW, List.of(season), List.of(), "GOALS_BASELINE");
+    private ReadinessDecision readyGoalsBaseline() {
+        return new ReadinessDecision("GOALS_BASELINE", true, List.of(),
+                List.of("Premier League 2025/2026: INSUFFICIENT_HISTORICAL_SCORE_COVERAGE"));
     }
 
     private AnalyticsDataReadinessService.DataReadinessReport emptyLegacyReadiness() {
