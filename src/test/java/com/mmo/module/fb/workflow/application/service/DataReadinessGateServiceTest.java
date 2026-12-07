@@ -70,6 +70,24 @@ class DataReadinessGateServiceTest {
     }
 
     @Test
+    void goalsBaselineDoesNotBlockOnHistoricalScoreGapsWhenCurrentSeasonIsReady() {
+        DataCoverageAuditService.AuditFinding missingHistoricalScores =
+                new DataCoverageAuditService.AuditFinding(
+                        "CRITICAL", "FINISHED_MATCHES_WITHOUT_SCORES",
+                        "Historical finished fixtures are missing scores.", 2, "Premier League 2024");
+        when(coverageAuditService.runAudit()).thenReturn(auditReport(
+                season(false, 20, 18, 0, 0.0), List.of(missingHistoricalScores)));
+
+        DataReadinessGateService.ReadinessReport report = readinessGateService.evaluateAt(NOW);
+
+        assertTrue(report.ready());
+        assertTrue(report.issues().isEmpty());
+        assertTrue(report.seasons().get(0).issues().isEmpty());
+        assertTrue(report.seasons().get(0).warnings().contains("INSUFFICIENT_HISTORICAL_SCORE_COVERAGE"));
+        assertTrue(report.seasons().get(0).warnings().contains("FINISHED_MATCHES_MISSING_SCORES"));
+    }
+
+    @Test
     void goalsBaselineBlocksOnCriticalDuplicateFixtureFinding() {
         DataCoverageAuditService.AuditFinding duplicate = new DataCoverageAuditService.AuditFinding(
                 "CRITICAL", "DUPLICATE_FIXTURE_GROUPS",
@@ -121,15 +139,24 @@ class DataReadinessGateServiceTest {
     private DataCoverageAuditService.SeasonCoverage season(
             long finishedMatches, long finishedWithScores, long finishedWithXg,
             double teamStatisticsCoverage) {
+        return season(true, finishedMatches, finishedWithScores, finishedWithXg, teamStatisticsCoverage);
+    }
+
+    private DataCoverageAuditService.SeasonCoverage season(
+            boolean current, long finishedMatches, long finishedWithScores, long finishedWithXg,
+            double teamStatisticsCoverage) {
+        List<String> issues = finishedWithScores < finishedMatches
+                ? List.of("FINISHED_MATCHES_MISSING_SCORES", "NO_STANDINGS")
+                : List.of("NO_STANDINGS");
         return new DataCoverageAuditService.SeasonCoverage(
-                1L, "Premier League", "2026", true,
+                1L, "Premier League", "2026", current,
                 20, finishedMatches, finishedWithScores,
                 finishedMatches - finishedWithScores, finishedWithXg,
                 0, 0, 0, 0, 0, 20L, 0, 0, "OK",
                 List.of(),
                 List.of(new DataCoverageAuditService.PersistedResourceCoverage(
                         "TEAM_STATISTICS", 0, 0, teamStatisticsCoverage)),
-                List.of("NO_STANDINGS"));
+                issues);
     }
 
     private DataCoverageAuditService.DataCoverageAuditReport auditReport(
