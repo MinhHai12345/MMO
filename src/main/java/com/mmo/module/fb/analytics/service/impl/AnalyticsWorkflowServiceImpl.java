@@ -1,6 +1,8 @@
 package com.mmo.module.fb.analytics.service.impl;
 
 import com.mmo.module.fb.analytics.service.AnalyticsDataReadinessService;
+import com.mmo.module.fb.analytics.service.AnalyticsReadinessGate;
+import com.mmo.module.fb.analytics.service.AnalyticsReadinessGate.ReadinessDecision;
 import com.mmo.module.fb.analytics.service.AnalyticsWorkflowService;
 import com.mmo.module.fb.analytics.service.DataCoverageAuditService;
 import com.mmo.module.fb.analytics.service.DataQualityValidationService;
@@ -10,8 +12,6 @@ import com.mmo.module.fb.analytics.service.AnalyticsWorkflowService.AnalyticsWor
 import com.mmo.module.fb.analytics.service.AnalyticsWorkflowService.WorkflowStep;
 import com.mmo.module.fb.analytics.service.DataCoverageAuditService.DataCoverageAuditReport;
 import com.mmo.module.fb.analytics.service.DataQualityValidationService.DataQualityValidationReport;
-import com.mmo.module.fb.workflow.application.service.DataReadinessGateService;
-import com.mmo.module.fb.workflow.application.service.DataReadinessGateService.ReadinessReport;
 import com.mmo.module.fb.analytics.service.TeamFormBackTestService.TeamFormBackTestReport;
 import com.mmo.module.fb.analytics.service.WalkForwardBackTestService.BackTestReport;
 import lombok.RequiredArgsConstructor;
@@ -32,7 +32,7 @@ public class AnalyticsWorkflowServiceImpl implements AnalyticsWorkflowService {
     private final DataCoverageAuditService coverageAuditService;
     private final DataQualityValidationService dataQualityValidationService;
     private final AnalyticsDataReadinessService readinessService;
-    private final DataReadinessGateService readinessGateService;
+    private final AnalyticsReadinessGate readinessGate;
     private final TeamFormBackTestService teamFormBackTestService;
     private final WalkForwardBackTestService walkForwardBackTestService;
 
@@ -46,7 +46,7 @@ public class AnalyticsWorkflowServiceImpl implements AnalyticsWorkflowService {
         List<WorkflowStep> steps = new ArrayList<>();
         DataCoverageAuditReport coverage = coverageAuditService.runAudit();
         DataQualityValidationReport dataQuality = dataQualityValidationService.validate();
-        ReadinessReport readinessGate = readinessGateService.evaluate(coverage);
+        ReadinessDecision readinessGate = readinessGate.evaluateReadiness(coverage);
         var readiness = readinessService.getReadiness();
 
         boolean goalsBaseline = GOALS_BASELINE.equalsIgnoreCase(readinessGate.profile());
@@ -85,7 +85,7 @@ public class AnalyticsWorkflowServiceImpl implements AnalyticsWorkflowService {
 
         boolean limited = !"OK".equals(coverage.status())
                 || !"OK".equals(dataQuality.status())
-                || !readinessGate.seasons().stream().allMatch(season -> season.warnings().isEmpty())
+                || !readinessGate.warnings().isEmpty()
                 || !"OK".equals(teamForm.status())
                 || !"OK".equals(predictionWalkForward.status());
         return new AnalyticsWorkflowReport(Instant.now(), fromInclusive, toExclusive,
@@ -111,20 +111,12 @@ public class AnalyticsWorkflowServiceImpl implements AnalyticsWorkflowService {
         return "OK".equalsIgnoreCase(status) ? "COMPLETED" : "COMPLETED_WITH_LIMITATIONS";
     }
 
-    private String readinessMessage(ReadinessReport report) {
-        long warningCount = report.seasons().stream()
-                .mapToLong(season -> season.warnings().size()).sum();
-        List<String> blockers = new ArrayList<>(report.issues());
-        report.seasons().stream()
-                .filter(season -> !season.issues().isEmpty())
-                .limit(5)
-                .map(season -> season.league() + " " + season.season() + ": "
-                        + String.join(",", season.issues()))
-                .forEach(blockers::add);
+    private String readinessMessage(ReadinessDecision report) {
         return "profile=" + report.profile()
                 + ", ready=" + report.ready()
-                + ", warnings=" + warningCount
-                + (blockers.isEmpty() ? "" : ", blockers=" + String.join("; ", blockers));
+                + ", warnings=" + report.warnings().size()
+                + (report.blockers().isEmpty() ? ""
+                : ", blockers=" + String.join("; ", report.blockers()));
     }
 
     private String stepStatus(String status) {
