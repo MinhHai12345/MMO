@@ -78,3 +78,21 @@ The request identifies the editor and supplies each claim text with one or more 
 - `editorConfirmed=true` records `VERIFIED` only when all linked sources have both source-observation and local-fetch timestamps. This is an explicit editor assertion, not an automated truth determination.
 - Every change is appended to `fb_content_draft_versions` as `CLAIM_SOURCE_REVIEW`; no new table or schema migration is required.
 - A draft with evidence claims cannot transition to `APPROVED` until every evidence claim has a `VERIFIED` record with at least one source.
+
+
+## Content publication readiness gate
+
+The publication boundary evaluates a persisted draft before publication creation, approval, or dry-run:
+
+`GET /api/fb/content/workflows/drafts/{draftId}/publication-readiness`
+
+The readiness report includes editorial and generation states, quality decision, evidence-claim coverage, verified-claim count, and structured blockers/warnings.
+
+Publication is permitted only when:
+- The draft is editorially `APPROVED`.
+- Generation and quality decisions are present and are not blocked or failed.
+- The persisted quality blocker snapshot exists and contains no blockers.
+- Every stored evidence claim has a `VERIFIED` claim-level record.
+- Every verified claim has an editor identity, verification timestamp, and at least one source with field key, dataset, provider, source-observation timestamp, and fetch timestamp.
+
+The same readiness service is enforced by `ApprovedContentReader`, so publication creation, publication approval, and dry-run cannot bypass the gate. This remains a deterministic completeness check; it does not independently establish that the editor's factual judgment is correct.
