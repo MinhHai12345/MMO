@@ -99,8 +99,18 @@ public class FootballWorkflowCoordinator implements FootballWorkflowUseCase {
                     }
                     long warningCount = readiness.seasons().stream()
                             .mapToLong(season -> season.warnings().size()).sum();
+                    List<String> warningDetails = readiness.seasons().stream()
+                            .filter(season -> !season.warnings().isEmpty())
+                            .limit(10)
+                            .map(season -> season.league() + " " + season.season() + ": "
+                                    + String.join(",", season.warnings()))
+                            .toList();
+                    String warningSummary = warningDetails.isEmpty()
+                            ? ""
+                            : " Details: " + String.join("; ", warningDetails);
                     return "Validated " + readiness.seasons().size()
-                            + " league-season datasets; optional-data warnings=" + warningCount + ".";
+                            + " league-season datasets; optional-data warnings=" + warningCount + "."
+                            + warningSummary;
                 }, steps)) {
             if (stop.getAsBoolean()) checkpointService.releaseRun(workflowRunId, executionToken);
             return report(stageStatus(stop, steps), utcDate, startedAt, steps, null, 0, 0);
