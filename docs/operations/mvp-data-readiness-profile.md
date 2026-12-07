@@ -64,3 +64,17 @@ This lineage is contextual evidence only. It is deliberately not marked as claim
 - `MMO_WORKFLOW_MAX_SNAPSHOT_AGE_HOURS`: default `72`.
 
 No database schema change is required. The report keeps blockers in `issues` and non-blocking gaps in `warnings` so operators can distinguish a safe MVP run from incomplete advanced-data coverage.
+
+
+## Claim-level source verification
+
+The editor can attach exact match-field sources to each stored evidence claim:
+
+`POST /api/fb/content/workflows/drafts/{draftId}/claim-source-verifications`
+
+The request identifies the editor and supplies each claim text with one or more canonical `fieldKeys`. Claim text must exactly match an evidence item stored on that draft, and every selected field must exist in the provenance records for the same match.
+
+- `editorConfirmed=false` records `SOURCE_ATTACHED`; this means traceability is established, not factual correctness.
+- `editorConfirmed=true` records `VERIFIED` only when all linked sources have both source-observation and local-fetch timestamps. This is an explicit editor assertion, not an automated truth determination.
+- Every change is appended to `fb_content_draft_versions` as `CLAIM_SOURCE_REVIEW`; no new table or schema migration is required.
+- A draft with evidence claims cannot transition to `APPROVED` until every evidence claim has a `VERIFIED` record with at least one source.
