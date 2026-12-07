@@ -50,7 +50,7 @@ class ContentProductionPlanServiceImplTest {
         var result = service.create(42L, DraftFormat.PRE_MATCH);
 
         assertThat(result.sourceReferences()).hasSize(1);
-        assertThat(result.sourceReferences().getFirst().fieldKey()).isEqualTo("home_score");
+        assertThat(result.sourceReferences().get(0).fieldKey()).isEqualTo("home_score");
         assertThat(result.sourceReferences().getFirst().provider()).isEqualTo("SOFA_SCORE");
         assertThat(result.sourceReferences().getFirst().fetchedAt()).isEqualTo(fetchedAt);
         assertThat(result.evidenceCapturedAt()).isNotNull();
