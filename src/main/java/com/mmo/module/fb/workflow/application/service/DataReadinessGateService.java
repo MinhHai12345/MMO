@@ -68,8 +68,9 @@ public class DataReadinessGateService {
             if (season.finishedMatches() == 0) {
                 addIssue(requireAdvancedData ? blockers : warnings, "NO_FINISHED_MATCHES");
             } else if (scoreCoverage < minimumScoreCoverage) {
-                addIssue(season.current() ? blockers : warnings,
-                        season.current() ? "INSUFFICIENT_SCORE_COVERAGE"
+                boolean scoreCoverageBlocks = requireAdvancedData || season.current();
+                addIssue(scoreCoverageBlocks ? blockers : warnings,
+                        scoreCoverageBlocks ? "INSUFFICIENT_SCORE_COVERAGE"
                                 : "INSUFFICIENT_HISTORICAL_SCORE_COVERAGE");
             }
 
