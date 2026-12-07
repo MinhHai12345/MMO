@@ -45,6 +45,16 @@ Set `MMO_WORKFLOW_READINESS_PROFILE=FULL_ANALYTICS` only after the selected comp
 5. Inspect a scheduled match with `GET /api/fb/analytics/matches/{matchId}/pre-match-analysis`.
 6. Generate content in draft/review mode. Do not enable automatic live publishing until the analysis and claims have been reviewed.
 
+## Content source lineage
+
+The production-plan endpoint includes persisted match-level field provenance when available:
+
+- provider and dataset key;
+- canonical field key;
+- provider observation timestamp and local fetch timestamp.
+
+This lineage is contextual evidence only. It is deliberately not marked as claim-level verification: editors must associate each content claim with the relevant source field before a claim can be marked verified. Missing lineage is reported as a warning and does not silently turn an unverified claim into a verified one.
+
 ## Configuration
 
 - `MMO_WORKFLOW_READINESS_PROFILE`: `GOALS_BASELINE` (default) or `FULL_ANALYTICS`.
