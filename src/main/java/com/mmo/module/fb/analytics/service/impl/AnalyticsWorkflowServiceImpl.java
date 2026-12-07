@@ -65,7 +65,7 @@ public class AnalyticsWorkflowServiceImpl implements AnalyticsWorkflowService {
                 readinessDecision.ready() ? "COMPLETED" : "FAILED",
                 readinessMessage(readinessDecision)));
 
-        boolean blocked = blockingCoverage || blockingDataQuality || duplicateFixtures || !readinessGate.ready();
+        boolean blocked = blockingCoverage || blockingDataQuality || duplicateFixtures || !readinessDecision.ready();
         if (blocked) {
             steps.add(new WorkflowStep("TEAM_FORM_BACKTEST", "SKIPPED",
                     "Resolve blocking data-quality or active-season readiness findings before evaluating the model."));
@@ -90,7 +90,7 @@ public class AnalyticsWorkflowServiceImpl implements AnalyticsWorkflowService {
                 || !"OK".equals(predictionWalkForward.status());
         return new AnalyticsWorkflowReport(Instant.now(), fromInclusive, toExclusive,
                 limited ? "COMPLETED_WITH_LIMITATIONS" : "COMPLETED",
-                steps, coverage, dataQuality, readiness, teamForm, predictionWalkForward, readinessGate);
+                steps, coverage, dataQuality, readiness, teamForm, predictionWalkForward, readinessDecision);
     }
 
     private boolean hasBlockingCoverageFindings(DataCoverageAuditReport report, boolean goalsBaseline) {
