@@ -104,7 +104,8 @@ public class ContentClaimSourceVerificationServiceImpl implements ContentClaimSo
                         "A claim cannot be editor-verified while a linked source timestamp is missing");
             }
             String status = claimCommand.editorConfirmed() ? "VERIFIED" : "SOURCE_ATTACHED";
-            updated.put(claim, new VerificationResult(claim, status, references, now,
+            updated.put(claim, new VerificationResult(claim, status, references,
+                    claimCommand.editorConfirmed() ? now : null,
                     command.changedBy().strip(), normalize(claimCommand.notes())));
         }
 
