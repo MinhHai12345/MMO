@@ -51,8 +51,8 @@ class ContentProductionPlanServiceImplTest {
 
         assertThat(result.sourceReferences()).hasSize(1);
         assertThat(result.sourceReferences().get(0).fieldKey()).isEqualTo("home_score");
-        assertThat(result.sourceReferences().getFirst().provider()).isEqualTo("SOFA_SCORE");
-        assertThat(result.sourceReferences().getFirst().fetchedAt()).isEqualTo(fetchedAt);
+        assertThat(result.sourceReferences().get(0).provider()).isEqualTo("SOFA_SCORE");
+        assertThat(result.sourceReferences().get(0).fetchedAt()).isEqualTo(fetchedAt);
         assertThat(result.evidenceCapturedAt()).isNotNull();
         assertThat(result.claims()).allSatisfy(claim ->
                 assertThat(claim.verificationStatus().name()).isEqualTo("UNVERIFIED"));
