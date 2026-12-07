@@ -5,7 +5,7 @@ import com.mmo.module.fb.analytics.service.DataCoverageAuditService.DataCoverage
 import com.mmo.module.fb.analytics.service.DataQualityValidationService.DataQualityValidationReport;
 import com.mmo.module.fb.analytics.service.TeamFormBackTestService.TeamFormBackTestReport;
 import com.mmo.module.fb.analytics.service.WalkForwardBackTestService.BackTestReport;
-import com.mmo.module.fb.workflow.application.service.DataReadinessGateService.ReadinessReport;
+import com.mmo.module.fb.analytics.service.AnalyticsReadinessGate.ReadinessDecision;
 
 import java.time.Instant;
 import java.util.List;
@@ -19,7 +19,7 @@ public interface AnalyticsWorkflowService {
             DataQualityValidationReport dataQuality, DataReadinessReport readiness,
             TeamFormBackTestReport teamFormBacktest,
             BackTestReport predictionWalkForwardBacktest,
-            ReadinessReport readinessGate) {
+            ReadinessDecision readinessGate) {
         public AnalyticsWorkflowReport(
                 Instant generatedAt, Instant from, Instant to, String status,
                 List<WorkflowStep> steps, DataCoverageAuditReport coverage,
