@@ -19,7 +19,6 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -155,13 +154,6 @@ class AnalyticsWorkflowServiceImplTest {
                 FROM, TO, 0, 0, 0,
                 null, null, null, 0, null, null, null, null, null,
                 0.0, 0, List.of(), status);
-    }
-
-    private String stepStatus(AnalyticsWorkflowServiceImplTestReport report, String name) {
-        return report.steps().stream()
-                .filter(step -> name.equals(step.name()))
-                .map(com.mmo.module.fb.analytics.service.AnalyticsWorkflowService.WorkflowStep::status)
-                .findFirst().orElseThrow();
     }
 
     private String stepStatus(
