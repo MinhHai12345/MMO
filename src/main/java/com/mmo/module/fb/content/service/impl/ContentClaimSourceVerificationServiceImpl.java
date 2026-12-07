@@ -27,7 +27,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -72,6 +71,9 @@ public class ContentClaimSourceVerificationServiceImpl implements ContentClaimSo
         Map<String, VerificationResult> updated = readExistingVerifications(draftId);
         Instant now = Instant.now();
         for (ClaimSourceCommand claimCommand : command.claims()) {
+            if (claimCommand == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Claim source mapping must not be null");
+            }
             String claim = normalize(claimCommand.claim());
             if (claim == null || !draftEvidence.contains(claim)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
