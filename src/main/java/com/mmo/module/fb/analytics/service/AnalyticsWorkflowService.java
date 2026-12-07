@@ -5,6 +5,7 @@ import com.mmo.module.fb.analytics.service.DataCoverageAuditService.DataCoverage
 import com.mmo.module.fb.analytics.service.DataQualityValidationService.DataQualityValidationReport;
 import com.mmo.module.fb.analytics.service.TeamFormBackTestService.TeamFormBackTestReport;
 import com.mmo.module.fb.analytics.service.WalkForwardBackTestService.BackTestReport;
+import com.mmo.module.fb.workflow.application.service.DataReadinessGateService.ReadinessReport;
 
 import java.time.Instant;
 import java.util.List;
@@ -17,7 +18,18 @@ public interface AnalyticsWorkflowService {
             List<WorkflowStep> steps, DataCoverageAuditReport coverage,
             DataQualityValidationReport dataQuality, DataReadinessReport readiness,
             TeamFormBackTestReport teamFormBacktest,
-            BackTestReport predictionWalkForwardBacktest) {
+            BackTestReport predictionWalkForwardBacktest,
+            ReadinessReport readinessGate) {
+        public AnalyticsWorkflowReport(
+                Instant generatedAt, Instant from, Instant to, String status,
+                List<WorkflowStep> steps, DataCoverageAuditReport coverage,
+                DataQualityValidationReport dataQuality, DataReadinessReport readiness,
+                TeamFormBackTestReport teamFormBacktest,
+                BackTestReport predictionWalkForwardBacktest) {
+            this(generatedAt, from, to, status, steps, coverage, dataQuality, readiness,
+                    teamFormBacktest, predictionWalkForwardBacktest, null);
+        }
+
         public AnalyticsWorkflowReport {
             steps = steps == null ? List.of() : List.copyOf(steps);
         }
