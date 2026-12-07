@@ -6,17 +6,21 @@ import com.mmo.module.fb.content.production.ContentProductionPlanService.Caption
 import com.mmo.module.fb.content.production.ContentProductionPlanService.MediaCue;
 import com.mmo.module.fb.content.production.ContentProductionPlanService.ProductionPlan;
 import com.mmo.module.fb.content.production.ContentProductionPlanService.QualityIssue;
+import com.mmo.module.fb.content.production.ContentProductionPlanService.SourceReference;
 import com.mmo.module.fb.content.provenance.ContentClaimProvenance;
 import com.mmo.module.fb.content.provenance.ContentClaimProvenance.ClaimType;
 import com.mmo.module.fb.content.provenance.ContentClaimProvenance.VerificationStatus;
 import com.mmo.module.fb.content.service.SocialContentPackageService;
 import com.mmo.module.fb.content.service.SocialContentPackageService.SocialContentPackage;
+import com.mmo.module.fb.domain.match.entity.MatchFieldProvenance;
+import com.mmo.module.fb.domain.match.repository.MatchFieldProvenanceRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -29,6 +33,7 @@ public class ContentProductionPlanServiceImpl implements ContentProductionPlanSe
             "A human editor must approve factual claims, media rights, captions and platform-specific copy.";
 
     private final SocialContentPackageService packageService;
+    private final MatchFieldProvenanceRepository provenanceRepository;
 
     @Override
     public ProductionPlan create(Long matchId, DraftFormat format) {
@@ -38,8 +43,10 @@ public class ContentProductionPlanServiceImpl implements ContentProductionPlanSe
         }
 
         SocialContentPackage content = packageService.generate(matchId, format);
+        Instant capturedAt = Instant.now();
         List<ContentClaimProvenance> claims = collectClaims(content);
-        List<QualityIssue> issues = collectQualityIssues(content, claims);
+        List<SourceReference> sources = collectSourceReferences(matchId);
+        List<QualityIssue> issues = collectQualityIssues(content, claims, sources);
         List<MediaCue> media = buildMediaCues(content, format);
         List<CaptionCue> captions = buildCaptions(content.shortVideoScript());
 
@@ -48,7 +55,26 @@ public class ContentProductionPlanServiceImpl implements ContentProductionPlanSe
 
         return new ProductionPlan(
                 matchId, format, content.editorialStatus(), readiness,
-                claims, media, captions, issues, HUMAN_REVIEW_NOTICE);
+                claims, sources, capturedAt, media, captions, issues, HUMAN_REVIEW_NOTICE);
+    }
+
+    private List<SourceReference> collectSourceReferences(Long matchId) {
+        return provenanceRepository.findAllByMatchId(matchId).stream()
+                .filter(this::hasValidIdentity)
+                .map(source -> new SourceReference(
+                        matchId,
+                        source.getFieldKey(),
+                        source.getDatasetKey(),
+                        source.getProvider().name(),
+                        source.getSourceUpdatedAt(),
+                        source.getFetchedAt()))
+                .toList();
+    }
+
+    private boolean hasValidIdentity(MatchFieldProvenance source) {
+        return source != null && source.getFieldKey() != null && !source.getFieldKey().isBlank()
+                && source.getDatasetKey() != null && !source.getDatasetKey().isBlank()
+                && source.getProvider() != null;
     }
 
     private static List<ContentClaimProvenance> collectClaims(SocialContentPackage content) {
@@ -57,7 +83,7 @@ public class ContentProductionPlanServiceImpl implements ContentProductionPlanSe
                 .filter(value -> value != null && !value.isBlank())
                 .forEach(evidence -> claims.add(new ContentClaimProvenance(
                         evidence, ClaimType.STATISTICAL, VerificationStatus.UNVERIFIED,
-                        List.of(), "Evidence text is present but has not been linked to a source record.")));
+                        List.of(), "Evidence text is present but has not been verified against a field-level source.")));
         content.analysisPoints().stream()
                 .filter(value -> value != null && !value.isBlank())
                 .forEach(point -> claims.add(new ContentClaimProvenance(
@@ -67,7 +93,8 @@ public class ContentProductionPlanServiceImpl implements ContentProductionPlanSe
     }
 
     private static List<QualityIssue> collectQualityIssues(
-            SocialContentPackage content, List<ContentClaimProvenance> claims) {
+            SocialContentPackage content, List<ContentClaimProvenance> claims,
+            List<SourceReference> sources) {
         List<QualityIssue> issues = new ArrayList<>();
 
         if (claims.isEmpty()) {
@@ -75,7 +102,14 @@ public class ContentProductionPlanServiceImpl implements ContentProductionPlanSe
                     "No evidence or analysis claims are available for source-level review."));
         } else {
             issues.add(new QualityIssue("WARNING", "CLAIMS_UNVERIFIED",
-                    "Claims are not source-verified. Attach provider/resource/field provenance or obtain editor approval."));
+                    "Claims remain unverified. Match-level source lineage is context only and must not be treated as claim-level verification."));
+        }
+        if (sources.isEmpty()) {
+            issues.add(new QualityIssue("WARNING", "MATCH_PROVENANCE_UNAVAILABLE",
+                    "No persisted provider field provenance exists for this match; verify every factual claim against its source before approval."));
+        } else {
+            issues.add(new QualityIssue("WARNING", "MATCH_LEVEL_PROVENANCE_ONLY",
+                    "Provider field lineage is attached at match level. Editors must map each claim to the relevant field before marking it verified."));
         }
         if ("BLOCKED".equalsIgnoreCase(content.editorialStatus())) {
             issues.add(new QualityIssue("BLOCKER", "QUALITY_GATE_BLOCKED",
