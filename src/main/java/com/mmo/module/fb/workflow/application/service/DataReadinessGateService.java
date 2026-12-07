@@ -1,5 +1,6 @@
 package com.mmo.module.fb.workflow.application.service;
 
+import com.mmo.module.fb.analytics.service.AnalyticsReadinessGate;
 import com.mmo.module.fb.analytics.service.DataCoverageAuditService;
 import com.mmo.module.fb.domain.match.repository.MatchStatisticsSourceSnapshotRepository;
 import lombok.RequiredArgsConstructor;
@@ -17,7 +18,7 @@ import java.util.Locale;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class DataReadinessGateService {
+public class DataReadinessGateService implements AnalyticsReadinessGate {
     private static final String GOALS_BASELINE = "GOALS_BASELINE";
     private static final String FULL_ANALYTICS = "FULL_ANALYTICS";
 
@@ -50,6 +51,21 @@ public class DataReadinessGateService {
             throw new IllegalArgumentException("Coverage audit report is required.");
         }
         return evaluateAt(audit, Instant.now());
+    }
+
+    @Override
+    public AnalyticsReadinessGate.ReadinessDecision evaluateReadiness(
+            DataCoverageAuditService.DataCoverageAuditReport audit) {
+        ReadinessReport report = evaluate(audit);
+        List<String> blockers = new ArrayList<>(report.issues());
+        List<String> warnings = new ArrayList<>();
+        report.seasons().forEach(season -> {
+            String context = season.league() + " " + season.season() + ": ";
+            season.issues().forEach(issue -> blockers.add(context + issue));
+            season.warnings().forEach(issue -> warnings.add(context + issue));
+        });
+        return new AnalyticsReadinessGate.ReadinessDecision(
+                report.profile(), report.ready(), blockers, warnings);
     }
 
     ReadinessReport evaluateAt(Instant now) {
