@@ -1,6 +1,8 @@
 package com.mmo.module.fb.content.service.impl;
 
 import com.mmo.module.fb.content.api.ApprovedContentReader;
+import com.mmo.module.fb.content.api.ContentPublicationReadinessService;
+import com.mmo.module.fb.content.api.ContentPublicationReadinessService.PublicationReadiness;
 import com.mmo.module.fb.content.entity.ContentDraftRecordEntity;
 import com.mmo.module.fb.content.repository.ContentDraftRecordRepository;
 import lombok.RequiredArgsConstructor;
@@ -14,6 +16,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Transactional(readOnly = true)
 public class ApprovedContentReaderImpl implements ApprovedContentReader {
     private final ContentDraftRecordRepository draftRepository;
+    private final ContentPublicationReadinessService readinessService;
 
     @Override
     public ApprovedContent requireApproved(Long draftId) {
@@ -22,12 +25,14 @@ public class ApprovedContentReaderImpl implements ApprovedContentReader {
         }
         ContentDraftRecordEntity draft = draftRepository.findById(draftId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Content draft not found"));
-        if (!"APPROVED".equalsIgnoreCase(draft.getEditorialStatus())) {
+
+        PublicationReadiness readiness = readinessService.evaluate(draftId);
+        if (!readiness.ready()) {
+            String reason = readiness.blockers().isEmpty()
+                    ? "The content draft is not ready for publication"
+                    : readiness.blockers().get(0).message();
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "The source content draft must be editorially APPROVED first");
-        }
-        if ("BLOCKED".equalsIgnoreCase(draft.getGenerationStatus())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Blocked content drafts cannot be published");
+                    "Publication readiness gate rejected this draft: " + reason);
         }
         return new ApprovedContent(draft.getId(), draft.getVersionNumber(), draft.getTitle());
     }
