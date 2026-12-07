@@ -1,0 +1,55 @@
+# MVP data-readiness profile
+
+The first product MVP is a goals-based football analysis pipeline. It must be able to produce useful, evidence-backed analysis from finished match scores without waiting for complete xG, advanced team statistics, or provider statistics snapshots.
+
+## Profiles
+
+Configure the profile with `MMO_WORKFLOW_READINESS_PROFILE`:
+
+| Profile | Purpose | Blocking requirements |
+|---|---|---|
+| `GOALS_BASELINE` | MVP and first controlled release | Active season scope, critical coverage findings, and configured finished-score coverage |
+| `FULL_ANALYTICS` | Later release when advanced source coverage is reliable | Goals baseline requirements plus xG coverage, persisted team-statistics coverage, standings/season audit issues, and statistics snapshot freshness |
+
+The default is `GOALS_BASELINE`.
+
+## GOALS_BASELINE behavior
+
+The readiness gate blocks on:
+
+- No active league-season data available to the audit.
+- Critical data-coverage findings, including finished matches without scores and duplicate fixture signatures.
+- Finished-score coverage below `mmo.workflow.readiness.minimum-score-coverage` for a season that has finished matches.
+
+The following remain visible as per-season warnings and do not stop the goals-based model:
+
+- Missing or incomplete standings.
+- Missing xG coverage.
+- Missing persisted team-match statistics.
+- Missing, stale, or future-dated match-statistics snapshots.
+- Seasons without fixtures or without finished matches yet.
+
+A season with no finished matches is not treated as a score-coverage failure. The model may still use eligible historical matches from other seasons; model-level sample checks remain responsible for returning insufficient data when history is genuinely inadequate.
+
+## FULL_ANALYTICS behavior
+
+Set `MMO_WORKFLOW_READINESS_PROFILE=FULL_ANALYTICS` only after the selected competitions and seasons meet the advanced-data requirements. In this profile, the existing strict checks remain blocking.
+
+## Operational sequence
+
+1. Run the normal core/active-season ingestion workflow.
+2. Inspect `GET /api/fb/analytics/data-coverage-audit`.
+3. Inspect `GET /api/fb/analytics/data-quality-validation`.
+4. Run the walk-forward backtest for a completed historical window and compare the model against the historical baseline.
+5. Inspect a scheduled match with `GET /api/fb/analytics/matches/{matchId}/pre-match-analysis`.
+6. Generate content in draft/review mode. Do not enable automatic live publishing until the analysis and claims have been reviewed.
+
+## Configuration
+
+- `MMO_WORKFLOW_READINESS_PROFILE`: `GOALS_BASELINE` (default) or `FULL_ANALYTICS`.
+- `MMO_WORKFLOW_MIN_SCORE_COVERAGE`: default `0.95`.
+- `MMO_WORKFLOW_MIN_XG_COVERAGE`: default `0.80`.
+- `MMO_WORKFLOW_MIN_TEAM_STATS_COVERAGE`: default `0.80`.
+- `MMO_WORKFLOW_MAX_SNAPSHOT_AGE_HOURS`: default `72`.
+
+No database schema change is required. The report keeps blockers in `issues` and non-blocking gaps in `warnings` so operators can distinguish a safe MVP run from incomplete advanced-data coverage.
