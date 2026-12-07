@@ -68,7 +68,9 @@ public class DataReadinessGateService {
             if (season.finishedMatches() == 0) {
                 addIssue(requireAdvancedData ? blockers : warnings, "NO_FINISHED_MATCHES");
             } else if (scoreCoverage < minimumScoreCoverage) {
-                addIssue(blockers, "INSUFFICIENT_SCORE_COVERAGE");
+                addIssue(season.current() ? blockers : warnings,
+                        season.current() ? "INSUFFICIENT_SCORE_COVERAGE"
+                                : "INSUFFICIENT_HISTORICAL_SCORE_COVERAGE");
             }
 
             if (xgCoverage < minimumXgCoverage) {
@@ -109,6 +111,8 @@ public class DataReadinessGateService {
         }
         audit.findings().stream()
                 .filter(finding -> "CRITICAL".equalsIgnoreCase(finding.severity()))
+                .filter(finding -> requireAdvancedData
+                        || !"FINISHED_MATCHES_WITHOUT_SCORES".equals(finding.code()))
                 .map(finding -> "CRITICAL_DATA_QUALITY:" + finding.code())
                 .forEach(issue -> addIssue(reportIssues, issue));
 
