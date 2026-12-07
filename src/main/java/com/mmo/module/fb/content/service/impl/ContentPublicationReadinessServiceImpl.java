@@ -47,12 +47,21 @@ public class ContentPublicationReadinessServiceImpl implements ContentPublicatio
             blockers.add(issue("EDITORIAL_APPROVAL_REQUIRED",
                     "The content draft must be editorially APPROVED before publication."));
         }
-        if ("BLOCKED".equalsIgnoreCase(draft.getGenerationStatus())
+        if (draft.getGenerationStatus() == null || draft.getGenerationStatus().isBlank()
+                || "BLOCKED".equalsIgnoreCase(draft.getGenerationStatus())
+                || "FAILED".equalsIgnoreCase(draft.getGenerationStatus())
                 || "BLOCKED".equalsIgnoreCase(draft.getQualityDecision())) {
             blockers.add(issue("QUALITY_GATE_BLOCKED",
-                    "The content quality gate is BLOCKED; resolve its blockers before publication."));
+                    "The content quality gate is unavailable or BLOCKED; resolve its blockers before publication."));
         }
-        if (draft.getBlockersJson() != null && !draft.getBlockersJson().isBlank()) {
+        if (draft.getQualityDecision() == null || draft.getQualityDecision().isBlank()) {
+            blockers.add(issue("QUALITY_DECISION_UNAVAILABLE",
+                    "A persisted quality decision is required before publication."));
+        }
+        if (draft.getBlockersJson() == null || draft.getBlockersJson().isBlank()) {
+            blockers.add(issue("QUALITY_BLOCKER_SNAPSHOT_MISSING",
+                    "A persisted quality blocker snapshot is required before publication."));
+        } else {
             try {
                 JsonNode storedBlockers = objectMapper.readTree(draft.getBlockersJson());
                 if (storedBlockers.isArray() && !storedBlockers.isEmpty()) {
@@ -101,11 +110,6 @@ public class ContentPublicationReadinessServiceImpl implements ContentPublicatio
             blockers.add(issue("NO_EVIDENCE_CLAIMS",
                     "At least one factual evidence claim is required for publication readiness."));
         }
-        if (draft.getQualityDecision() == null || draft.getQualityDecision().isBlank()) {
-            warnings.add(issue("QUALITY_DECISION_UNAVAILABLE",
-                    "No persisted quality decision is available; confirm the quality review before publication."));
-        }
-
         return new PublicationReadiness(draft.getId(), blockers.isEmpty(),
                 draft.getEditorialStatus(), draft.getGenerationStatus(), draft.getQualityDecision(),
                 evidenceClaims.size(), verifiedCount, Instant.now(), claimResults,
