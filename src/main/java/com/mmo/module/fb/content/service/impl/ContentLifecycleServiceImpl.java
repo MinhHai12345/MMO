@@ -1,6 +1,7 @@
 package com.mmo.module.fb.content.service.impl;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mmo.module.fb.content.entity.ContentDraftRecordEntity;
 import com.mmo.module.fb.content.repository.ContentDraftRecordRepository;
@@ -198,8 +199,29 @@ public class ContentLifecycleServiceImpl implements ContentLifecycleService {
         ContentDraftVersionEntity version = new ContentDraftVersionEntity();
         version.setDraft(draft); version.setVersionNumber(draft.getVersionNumber()); version.setChangeType("EDITORIAL_REVIEW");
         version.setEditorialStatus(draft.getEditorialStatus()); version.setChangedBy(command.changedBy()); version.setChangeNotes(command.notes());
-        version.setSnapshotJson(persistenceService.snapshot(draft)); versionRepository.save(version);
+        version.setSnapshotJson(snapshotWithVerificationHistory(draft)); versionRepository.save(version);
         return draft;
+    }
+
+
+    private String snapshotWithVerificationHistory(ContentDraftRecordEntity draft) {
+        try {
+            ObjectNode snapshot = JSON.createObjectNode();
+            snapshot.set("draftSnapshot", JSON.readTree(persistenceService.snapshot(draft)));
+            List<ContentDraftVersionEntity> previousVersions =
+                    versionRepository.findByDraftIdOrderByVersionNumberDesc(draft.getId());
+            if (!previousVersions.isEmpty()) {
+                JsonNode previous = JSON.readTree(previousVersions.get(0).getSnapshotJson());
+                JsonNode verifications = previous.path("claimVerifications");
+                if (verifications.isArray()) {
+                    snapshot.set("claimVerifications", verifications);
+                }
+            }
+            return JSON.writeValueAsString(snapshot);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException exception) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Could not preserve claim source verification history");
+        }
     }
 
     private void ensureEvidenceClaimsVerified(ContentDraftRecordEntity draft) {
