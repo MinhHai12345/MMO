@@ -46,10 +46,10 @@ public class AnalyticsWorkflowServiceImpl implements AnalyticsWorkflowService {
         List<WorkflowStep> steps = new ArrayList<>();
         DataCoverageAuditReport coverage = coverageAuditService.runAudit();
         DataQualityValidationReport dataQuality = dataQualityValidationService.validate();
-        ReadinessDecision readinessGate = readinessGate.evaluateReadiness(coverage);
+        ReadinessDecision readinessDecision = readinessGate.evaluateReadiness(coverage);
         var readiness = readinessService.getReadiness();
 
-        boolean goalsBaseline = GOALS_BASELINE.equalsIgnoreCase(readinessGate.profile());
+        boolean goalsBaseline = GOALS_BASELINE.equalsIgnoreCase(readinessDecision.profile());
         boolean blockingCoverage = hasBlockingCoverageFindings(coverage, goalsBaseline);
         boolean blockingDataQuality = hasBlockingDataQualityFindings(dataQuality, goalsBaseline);
         boolean duplicateFixtures = coverage.totals() != null
@@ -62,8 +62,8 @@ public class AnalyticsWorkflowServiceImpl implements AnalyticsWorkflowService {
                 blockingDataQuality ? "FAILED" : auditStepStatus(dataQuality.status()),
                 "Validates score consistency, statistics, standings and source values without modifying stored data."));
         steps.add(new WorkflowStep("DATA_READINESS",
-                readinessGate.ready() ? "COMPLETED" : "FAILED",
-                readinessMessage(readinessGate)));
+                readinessDecision.ready() ? "COMPLETED" : "FAILED",
+                readinessMessage(readinessDecision)));
 
         boolean blocked = blockingCoverage || blockingDataQuality || duplicateFixtures || !readinessGate.ready();
         if (blocked) {
@@ -72,7 +72,7 @@ public class AnalyticsWorkflowServiceImpl implements AnalyticsWorkflowService {
             steps.add(new WorkflowStep("PREDICTION_WALK_FORWARD_BACKTEST", "SKIPPED",
                     "Resolve blocking data-quality or active-season readiness findings before evaluating persisted predictions."));
             return new AnalyticsWorkflowReport(Instant.now(), fromInclusive, toExclusive,
-                    "BLOCKED_DATA_QUALITY", steps, coverage, dataQuality, readiness, null, null, readinessGate);
+                    "BLOCKED_DATA_QUALITY", steps, coverage, dataQuality, readiness, null, null, readinessDecision);
         }
 
         TeamFormBackTestReport teamForm = teamFormBackTestService.run(fromInclusive, toExclusive);
@@ -85,7 +85,7 @@ public class AnalyticsWorkflowServiceImpl implements AnalyticsWorkflowService {
 
         boolean limited = !"OK".equals(coverage.status())
                 || !"OK".equals(dataQuality.status())
-                || !readinessGate.warnings().isEmpty()
+                || !readinessDecision.warnings().isEmpty()
                 || !"OK".equals(teamForm.status())
                 || !"OK".equals(predictionWalkForward.status());
         return new AnalyticsWorkflowReport(Instant.now(), fromInclusive, toExclusive,
