@@ -41,7 +41,7 @@ class ContentClaimSourceVerificationServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new ContentClaimSourceVerificationServiceImpl(
-                draftRepository, versionRepository, provenanceRepository, new ObjectMapper());
+                draftRepository, versionRepository, provenanceRepository, new ObjectMapper().findAndRegisterModules());
         draft = mock(ContentDraftRecordEntity.class);
         when(draft.getId()).thenReturn(100L);
         when(draft.getMatchId()).thenReturn(42L);
