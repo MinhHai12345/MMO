@@ -167,10 +167,8 @@ public class ContentPublicationReadinessServiceImpl implements ContentPublicatio
                         String fieldKey = source.path("fieldKey").asText("");
                         String datasetKey = source.path("datasetKey").asText("");
                         String provider = source.path("provider").asText("");
-                        boolean timestampsPresent = !source.path("sourceUpdatedAt").isMissingNode()
-                                && !source.path("sourceUpdatedAt").isNull()
-                                && !source.path("fetchedAt").isMissingNode()
-                                && !source.path("fetchedAt").isNull();
+                        boolean timestampsPresent = instant(source.path("sourceUpdatedAt").asText(null)) != null
+                                && instant(source.path("fetchedAt").asText(null)) != null;
                         if (fieldKey.isBlank() || datasetKey.isBlank() || provider.isBlank() || !timestampsPresent) {
                             completeSources = false;
                         }
