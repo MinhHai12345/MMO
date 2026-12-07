@@ -18,8 +18,8 @@ The default is `GOALS_BASELINE`.
 The readiness gate blocks on:
 
 - No active league-season data available to the audit.
-- Critical data-coverage findings, including finished matches without scores and duplicate fixture signatures.
-- Finished-score coverage below `mmo.workflow.readiness.minimum-score-coverage` for a season that has finished matches.
+- Duplicate fixture signatures and other critical identity findings.
+- Finished-score coverage below `mmo.workflow.readiness.minimum-score-coverage` in a current season that has finished matches.
 
 The following remain visible as per-season warnings and do not stop the goals-based model:
 
@@ -27,13 +27,14 @@ The following remain visible as per-season warnings and do not stop the goals-ba
 - Missing xG coverage.
 - Missing persisted team-match statistics.
 - Missing, stale, or future-dated match-statistics snapshots.
+- Historical seasons with incomplete score coverage (the baseline reads only valid scored matches from history).
 - Seasons without fixtures or without finished matches yet.
 
 A season with no finished matches is not treated as a score-coverage failure. The model may still use eligible historical matches from other seasons; model-level sample checks remain responsible for returning insufficient data when history is genuinely inadequate.
 
 ## FULL_ANALYTICS behavior
 
-Set `MMO_WORKFLOW_READINESS_PROFILE=FULL_ANALYTICS` only after the selected competitions and seasons meet the advanced-data requirements. In this profile, the existing strict checks remain blocking.
+Set `MMO_WORKFLOW_READINESS_PROFILE=FULL_ANALYTICS` only after the selected competitions and seasons meet the advanced-data requirements. In this profile, low score coverage in historical seasons, missing finished scores, xG/team-statistics gaps, standings issues, and statistics snapshot freshness remain blocking.
 
 ## Operational sequence
 
