@@ -59,6 +59,19 @@ class DataReadinessGateServiceTest {
     }
 
     @Test
+    void analyticsReadinessPortReturnsConfiguredProfileAndWarnings() {
+        DataCoverageAuditService.DataCoverageAuditReport audit = auditReport(
+                season(20, 20, 0, 0.0), List.of());
+
+        var decision = readinessGateService.evaluateReadiness(audit);
+
+        assertEquals("GOALS_BASELINE", decision.profile());
+        assertTrue(decision.ready());
+        assertFalse(decision.warnings().isEmpty());
+        assertTrue(decision.blockers().isEmpty());
+    }
+
+    @Test
     void goalsBaselineBlocksWhenFinishedScoreCoverageIsBelowThreshold() {
         when(coverageAuditService.runAudit()).thenReturn(auditReport(
                 season(20, 18, 0, 0.0), List.of()));
