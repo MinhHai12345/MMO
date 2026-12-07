@@ -161,6 +161,8 @@ app:
 mmo:
   workflow:
     readiness:
+      # MVP starts with the goals-only baseline; switch to FULL_ANALYTICS when advanced-data coverage is proven.
+      profile: ${MMO_WORKFLOW_READINESS_PROFILE:GOALS_BASELINE}
       minimum-score-coverage: ${MMO_WORKFLOW_MIN_SCORE_COVERAGE:0.95}
       minimum-xg-coverage: ${MMO_WORKFLOW_MIN_XG_COVERAGE:0.80}
       minimum-team-statistics-coverage: ${MMO_WORKFLOW_MIN_TEAM_STATS_COVERAGE:0.80}
